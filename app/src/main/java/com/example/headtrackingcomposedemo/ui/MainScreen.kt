@@ -1,7 +1,6 @@
 package com.example.headtrackingcomposedemo.ui
 
 import android.util.Log
-import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -9,12 +8,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -36,6 +37,8 @@ import com.google.ar.core.Session
 import io.github.sceneview.ar.ARScene
 import io.github.sceneview.ar.rememberARCameraNode
 import io.github.sceneview.rememberEngine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.util.EnumSet
 
 val RADIUS = 32f
@@ -64,9 +67,11 @@ fun MainScreen() {
             modifier = Modifier
                 .onGloballyPositioned { coordinates ->
                     val rect = Rect(coordinates.positionOnScreen(), coordinates.size.toSize())
-                    viewModel.rectMap.put(
-                        rect,
-                        { Toast.makeText(context, "Here!", Toast.LENGTH_SHORT).show() })
+                    viewModel.rectMap[rect] =
+                        {
+                            Log.d("MainScreen", "handleClick(${rect}) called.")
+                            viewModel.buttonColor.value = Color.Green
+                        }
                 }
                 .onFocusChanged { focusState ->
                     Log.d(
@@ -75,7 +80,8 @@ fun MainScreen() {
                     )
                 }
                 .selectable(true, onClick = { Log.d("EIFLE", "click") }),
-            onClick = {}
+            onClick = {},
+            colors = ButtonColors(contentColor = Color.Black,  disabledContentColor = Color.LightGray, disabledContainerColor = Color.Gray, containerColor = viewModel.buttonColor.value)
         ) {
             Text("This is my button.\nIt is a nice button")
         }
@@ -114,23 +120,33 @@ fun Pointer(viewModel: MainViewModel) {
     val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
     val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
 
-
-    LaunchedEffect(vectorPosition) {
-        vectorPosition?.let {
-            val offset = viewModel.convertCoordSystems(it, screenHeightPx, screenWidthPx)
-            viewModel.onScreenPointAvailable(it)
-            val rect = viewModel.interset(offset)
-            if (rect.isNotEmpty()) {
-                viewModel.handleClick(rect)
-            } else {
-                viewModel.selectedRect = null
-                viewModel.uiJob?.cancel()
-                if (viewModel.mutex.isLocked)
-                    viewModel.mutex.unlock()
+    LaunchedEffect(Unit) {
+        snapshotFlow { vectorPosition }
+            .map { v ->
+                v?.let {
+                    viewModel.onScreenPointAvailable(it)
+                    viewModel.convertCoordSystems(it, screenHeightPx, screenWidthPx)
+                }
             }
-
-        }
-
+            .map { offset -> offset?.let { viewModel.interset(it).keys.firstOrNull() } }
+            .distinctUntilChanged()
+            .collect { hoveredRect ->
+                if (hoveredRect != null && !hoveredRect.isEmpty) {
+                    Log.d("MainScreen", "hovered rect = ($hoveredRect).")
+                    viewModel.handleClick(
+                        mapOf(
+                            hoveredRect to (viewModel.rectMap[hoveredRect] ?: {})
+                        )
+                    )
+                } else {
+                    Log.d("MainScreen", "Outside of hovered rect = ($hoveredRect).")
+                    viewModel.buttonColor.value = Color.Red
+                    viewModel.selectedRect = null
+                    viewModel.uiJob?.cancel()
+                    if (viewModel.mutex.isLocked)
+                        viewModel.mutex.unlock()
+                }
+            }
     }
 
     PointerCompose(pointerLocation)
