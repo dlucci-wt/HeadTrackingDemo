@@ -1,7 +1,9 @@
 package com.example.headtrackingcomposedemo.viewmodel
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
 import com.google.ar.core.AugmentedFace
 import io.github.sceneview.collision.Vector3
@@ -9,14 +11,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 class MainViewModel : ViewModel() {
 
@@ -47,6 +47,8 @@ class MainViewModel : ViewModel() {
 
     @Volatile var mutex = Mutex()
 
+    var buttonColor = mutableStateOf(Color.Red)
+
     fun onSceneUpdate(augmentedFaces: Collection<AugmentedFace>) {
         if(augmentedFaces.isEmpty())
             return
@@ -75,7 +77,7 @@ class MainViewModel : ViewModel() {
     }
 
     fun onScreenPointAvailable(screenPoint : Vector3) {
-        livePointerLocation.value = Offset(screenPoint.x , screenPoint.y)
+        livePointerLocation.value = Offset(screenPoint.x , screenPoint.y+0.1f)
     }
 
     fun convertCoordSystems(vector: Vector3, screenHeightPx: Float, screenWidthPx: Float) : Offset {
